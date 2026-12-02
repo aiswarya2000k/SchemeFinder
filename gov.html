@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scheme Finder - Live API</title>
+
+<style>
+body{
+margin:0;
+font-family:'Segoe UI',sans-serif;
+background:linear-gradient(135deg,#667eea,#764ba2);
+color:#333;
+}
+
+header{
+background:rgba(0,0,0,0.6);
+color:white;
+padding:30px;
+text-align:center;
+backdrop-filter:blur(10px);
+}
+
+header h1{
+margin:0;
+font-size:32px;
+}
+
+.controls{
+margin-top:15px;
+}
+
+input,select,button{
+padding:10px;
+border-radius:8px;
+border:none;
+margin:5px;
+}
+
+input{
+width:250px;
+}
+
+button{
+cursor:pointer;
+transition:0.3s;
+font-weight:600;
+}
+
+button:hover{
+transform:scale(1.05);
+}
+
+.language-select{
+background:white;
+}
+
+.container{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+gap:25px;
+padding:30px;
+}
+
+.card{
+background:white;
+border-radius:15px;
+padding:20px;
+box-shadow:0 8px 25px rgba(0,0,0,0.2);
+transition:0.3s;
+position:relative;
+}
+
+.card:hover{
+transform:translateY(-8px);
+}
+
+.tag{
+position:absolute;
+top:15px;
+right:15px;
+background:#4e73df;
+color:white;
+padding:5px 12px;
+border-radius:20px;
+font-size:12px;
+}
+
+.card h3{
+margin-top:0;
+color:#4e73df;
+}
+
+.label{
+font-weight:bold;
+color:#555;
+}
+
+.apply-btn{
+background:#28a745;
+color:white;
+margin-top:10px;
+}
+
+.listen-btn{
+background:#6f42c1;
+color:white;
+}
+
+.footer{
+text-align:center;
+padding:15px;
+color:white;
+opacity:0.8;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1 id="title">Scheme Finder</h1>
+<p id="subtitle">Live Government Schemes (API Integrated)</p>
+
+<div class="controls">
+<select id="languageSelect" class="language-select" onchange="changeLanguage()">
+<option value="en">English</option>
+<option value="ta">Tamil</option>
+<option value="hi">Hindi</option>
+</select>
+
+<input type="text" id="searchInput" placeholder="Search schemes...">
+<button onclick="startVoice()">🎤</button>
+</div>
+</header>
+
+<div id="schemeContainer" class="container"></div>
+
+<div class="footer">
+Powered by data.gov.in API
+</div>
+
+<script>
+
+// ================= CONFIG =================
+const API_KEY = "YOUR_API_KEY";
+const RESOURCE_ID = "YOUR_RESOURCE_ID";
+const API_URL = `https://api.data.gov.in/resource/${RESOURCE_ID}?api-key=${API_KEY}&format=json&limit=50`;
+
+let schemes = [];
+let currentLang = "en";
+
+// ================= LOAD API =================
+async function loadSchemes(){
+try{
+const res = await fetch(API_URL);
+if(!res.ok) throw new Error("API error");
+
+const data = await res.json();
+
+schemes = data.records.map(item => ({
+name: item.scheme_name || item.title || "Government Scheme",
+description: item.description || "Description not available",
+eligibility: item.eligibility || "Check official portal",
+apply: item.how_to_apply || "Visit official website",
+link: item.website || item.link || "#",
+category: item.category || "General"
+}));
+
+displaySchemes(schemes);
+
+}catch(error){
+console.log("API failed. Using fallback.");
+
+schemes = [{
+name:"Ayushman Bharat",
+description:"Health insurance up to ₹5 lakh per family.",
+eligibility:"Low-income families",
+apply:"Visit official portal or hospital.",
+link:"https://pmjay.gov.in",
+category:"Health"
+}];
+
+displaySchemes(schemes);
+}
+}
+
+// ================= TRANSLATION =================
+async function translate(text){
+if(currentLang==="en") return text;
+
+try{
+const res = await fetch("https://libretranslate.de/translate",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+q:text,
+source:"en",
+target:currentLang,
+format:"text"
+})
+});
+const data = await res.json();
+return data.translatedText;
+}catch{
+return text;
+}
+}
+
+// ================= DISPLAY =================
+async function displaySchemes(list){
+const container=document.getElementById("schemeContainer");
+container.innerHTML="";
+
+if(list.length===0){
+container.innerHTML="<p>No schemes found</p>";
+return;
+}
+
+for(const s of list){
+
+const name = await translate(s.name);
+const desc = await translate(s.description);
+const elig = await translate(s.eligibility);
+const apply = await translate(s.apply);
+
+container.innerHTML+=`
+<div class="card">
+<span class="tag">${s.category}</span>
+<h3>${name}</h3>
+<p><span class="label">Description:</span> ${desc}</p>
+<p><span class="label">Eligibility:</span> ${elig}</p>
+<p><span class="label">How to Apply:</span> ${apply}</p>
+<button class="listen-btn" onclick="speakText('${name}')">🔊 Listen</button>
+<a href="${s.link}" target="_blank">
+<button class="apply-btn">Apply Now</button>
+</a>
+</div>
+`;
+}
+}
+
+// ================= SEARCH =================
+document.getElementById("searchInput").addEventListener("input",function(){
+const value=this.value.toLowerCase();
+const filtered=schemes.filter(s=>
+s.name.toLowerCase().includes(value)||
+s.description.toLowerCase().includes(value)
+);
+displaySchemes(filtered);
+});
+
+// ================= LANGUAGE =================
+function changeLanguage(){
+currentLang=document.getElementById("languageSelect").value;
+displaySchemes(schemes);
+}
+
+// ================= VOICE =================
+function startVoice(){
+const recognition=new(window.SpeechRecognition||window.webkitSpeechRecognition)();
+recognition.lang=currentLang==="ta"?"ta-IN":currentLang==="hi"?"hi-IN":"en-IN";
+recognition.onresult=function(e){
+document.getElementById("searchInput").value=e.results[0][0].transcript;
+document.getElementById("searchInput").dispatchEvent(new Event("input"));
+};
+recognition.start();
+}
+
+// ================= SPEAK =================
+function speakText(text){
+const speech=new SpeechSynthesisUtterance(text);
+speech.lang=currentLang==="ta"?"ta-IN":currentLang==="hi"?"hi-IN":"en-IN";
+speechSynthesis.speak(speech);
+}
+
+loadSchemes();
+
+</script>
+</body>
+</html>
